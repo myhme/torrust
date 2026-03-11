@@ -1,5 +1,6 @@
 {
-  "defaultAction": "SCMP_ACT_ALLOW",
+  "defaultAction": "SCMP_ACT_ERRNO",
+  "defaultErrnoRet": 1,
   "archMap": [
     {
       "architecture": "SCMP_ARCH_X86_64",
@@ -18,104 +19,130 @@
   "syscalls": [
     {
       "names": [
-        "keyctl",
-        "add_key",
-        "request_key"
+        "accept",
+        "accept4",
+        "access",
+        "arch_prctl",
+        "bind",
+        "brk",
+        "clock_gettime",
+        "clock_nanosleep",
+        "clone",
+        "clone3",
+        "close",
+        "connect",
+        "dup",
+        "dup2",
+        "dup3",
+        "epoll_create1",
+        "epoll_ctl",
+        "epoll_pwait",
+        "epoll_wait",
+        "eventfd2",
+        "execve",
+        "exit",
+        "exit_group",
+        "faccessat",
+        "fchdir",
+        "fchmod",
+        "fchmodat",
+        "fchown",
+        "fchown32",
+        "fcntl",
+        "fdatasync",
+        "flock",
+        "fstat",
+        "fstat64",
+        "fstatfs",
+        "fsync",
+        "ftruncate",
+        "futex",
+        "getcwd",
+        "getdents64",
+        "getegid",
+        "geteuid",
+        "getgid",
+        "getpeername",
+        "getpid",
+        "getppid",
+        "getrandom",
+        "getrlimit",
+        "getsockname",
+        "getsockopt",
+        "gettid",
+        "gettimeofday",
+        "getuid",
+        "ioctl",
+        "listen",
+        "lseek",
+        "madvise",
+        "membarrier",
+        "memfd_create",
+        "mincore",
+        "mkdir",
+        "mkdirat",
+        "mlock",
+        "mlock2",
+        "mlockall",
+        "mmap",
+        "mprotect",
+        "munlock",
+        "munlockall",
+        "munmap",
+        "nanosleep",
+        "newfstatat",
+        "open",
+        "openat",
+        "pipe",
+        "pipe2",
+        "poll",
+        "ppoll",
+        "pread64",
+        "prctl",
+        "pselect6",
+        "pwrite64",
+        "read",
+        "readlink",
+        "readlinkat",
+        "recvfrom",
+        "recvmmsg",
+        "recvmsg",
+        "rename",
+        "renameat",
+        "rseq",
+        "rt_sigaction",
+        "rt_sigprocmask",
+        "rt_sigreturn",
+        "sched_getaffinity",
+        "sendfile",
+        "sendmmsg",
+        "sendmsg",
+        "sendto",
+        "set_robust_list",
+        "setpgid",
+        "setrlimit",
+        "setsid",
+        "set_tid_address",
+        "setsockopt",
+        "shutdown",
+        "sigaltstack",
+        "sigtimedwait",
+        "socket",
+        "socketpair",
+        "stat",
+        "statx",
+        "rt_sigtimedwait",
+        "prlimit64",
+        "sysinfo",
+        "tgkill",
+        "uname",
+        "unlink",
+        "unlinkat",
+        "wait4",
+        "write",
+        "writev"
       ],
-      "action": "SCMP_ACT_ERRNO"
-    },
-    {
-      "names": [
-        "bpf"
-      ],
-      "action": "SCMP_ACT_ERRNO"
-    },
-    {
-      "names": [
-        "perf_event_open"
-      ],
-      "action": "SCMP_ACT_ERRNO"
-    },
-    {
-      "names": [
-        "ptrace"
-      ],
-      "action": "SCMP_ACT_ERRNO"
-    },
-    {
-      "names": [
-        "kexec_load",
-        "kexec_file_load"
-      ],
-      "action": "SCMP_ACT_ERRNO"
-    },
-    {
-      "names": [
-        "reboot"
-      ],
-      "action": "SCMP_ACT_ERRNO"
-    },
-    {
-      "names": [
-        "mount",
-        "umount",
-        "umount2",
-        "pivot_root"
-      ],
-      "action": "SCMP_ACT_ERRNO"
-    },
-    {
-      "names": [
-        "setns"
-      ],
-      "action": "SCMP_ACT_ERRNO"
-    },
-    {
-      "names": [
-        "syslog"
-      ],
-      "action": "SCMP_ACT_ERRNO"
-    },
-    {
-      "names": [
-        "acct"
-      ],
-      "action": "SCMP_ACT_ERRNO"
-    },
-    {
-      "names": [
-        "swapon",
-        "swapoff"
-      ],
-      "action": "SCMP_ACT_ERRNO"
-    },
-    {
-      "names": [
-        "fanotify_init",
-        "fanotify_mark"
-      ],
-      "action": "SCMP_ACT_ERRNO"
-    },
-    {
-      "names": [
-        "open_by_handle_at"
-      ],
-      "action": "SCMP_ACT_ERRNO"
-    },
-    {
-      "names": [
-        "process_vm_readv",
-        "process_vm_writev"
-      ],
-      "action": "SCMP_ACT_ERRNO"
-    },
-    {
-      "names": [
-        "init_module",
-        "finit_module",
-        "delete_module"
-      ],
-      "action": "SCMP_ACT_ERRNO"
+      "action": "SCMP_ACT_ALLOW"
     }
   ]
 }

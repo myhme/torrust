@@ -1,37 +1,65 @@
+x-torrust-common: &torrust-common
+  image: ${TORRUST_IMAGE:?Set TORRUST_IMAGE to a pinned digest (ghcr.io/myhme/torrust@sha256:...)}
+  user: "10001:10001"
+  init: true
+  privileged: false
+  read_only: true
+  cap_drop:
+    - ALL
+  cap_add:
+    - IPC_LOCK
+  ulimits:
+    nofile: 65536
+    memlock:
+      soft: -1
+      hard: -1
+    core: 0
+  pids_limit: 256
+  cpus: "1.0"
+  mem_reservation: 256m
+  security_opt:
+    - no-new-privileges:true
+    - apparmor=docker-tor-hardened-rust
+  environment:
+    - RUST_LOG=warn,arti=warn
+    - TORGO_ENABLE_CHAFF=0
+    - COMMON_SOCKS_PROXY_PORT=9150
+    - AUTO_ISOLATE_DOMAINS=1
+    - SECMEM_STRICT=1
+    - XDG_DATA_HOME=/var/lib/tor/state
+    - XDG_CACHE_HOME=/var/lib/tor/state
+  tmpfs:
+    - /var/lib/tor/state:size=256m,uid=10001,gid=10001,mode=0700,noexec,nosuid,nodev
+    - /tmp:size=16m,uid=10001,gid=10001,mode=1777,noexec,nosuid,nodev
+  volumes:
+    - type: bind
+      source: /mnt/ramdisk_certs
+      target: /etc/torrust/certs
+      read_only: true
+  healthcheck:
+    test: ["CMD", "/torrust", "--selfcheck"]
+    interval: 30s
+    timeout: 10s
+    retries: 3
+    start_period: 20s
+  logging:
+    options:
+      max-size: "10m"
+      max-file: "3"
+
 services:
   torrust:
-    build: .
-    image: torrust:latest
+    <<: *torrust-common
     container_name: torrust
-    restart: "no"
-    user: "10001"
-    read_only: true
-    cap_drop: [ALL]
-    cap_add: [IPC_LOCK]
-    security_opt:
-      - no-new-privileges:true
-      - apparmor=docker-tor-hardened-rust
+    restart: unless-stopped
     ports:
-      - "9150:9150"
-      - "5353:5353"
-    environment:
-      - RUST_LOG=info
-      - TORGO_ENABLE_CHAFF=1
-      - COMMON_SOCKS_PROXY_PORT=9150
-      - COMMON_DNS_PROXY_PORT=5353
-    volumes:
-      - type: tmpfs
-        target: /var/lib/tor
-        tmpfs:
-          size: 64m
-          mode: 0777   # <--- THIS IS THE KEY. 0777 makes it writable.
-      - type: tmpfs
-        target: /tmp
-        tmpfs:
-          size: 16m
-          mode: 1777
-      # This "bind" mount links the Host RAM to the Container RAM
-      - type: bind
-        source: /mnt/ramdisk_certs
-        target: /etc/torrust/certs
-        read_only: true
+      - "127.0.0.1:9150:9150"
+
+  torrust-canary:
+    <<: *torrust-common
+    container_name: torrust-canary
+    profiles:
+      - canary
+    restart: "no"
+    ports:
+      - "127.0.0.1:19150:9150"

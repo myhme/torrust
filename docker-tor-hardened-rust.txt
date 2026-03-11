@@ -25,6 +25,11 @@ profile docker-tor-hardened-rust flags=(attach_disconnected,mediate_deleted) {
   /tmp/ rw,
   /tmp/** rw,
 
+  # mTLS certs are read-only
+  /etc/torrust/certs/ r,
+  /etc/torrust/certs/** r,
+  deny /etc/torrust/certs/** wklx,
+
   # proc (minimal)
   /proc/ r,
   /proc/self/** r,
@@ -37,4 +42,11 @@ profile docker-tor-hardened-rust flags=(attach_disconnected,mediate_deleted) {
   deny /proc/*/mem rwklx,
   deny /proc/kcore rwklx,
   deny /proc/sysrq-trigger rwklx,
+
+  # Disallow raw packet crafting/sniffing.
+  deny network raw,
+  deny network packet,
+
+  # Disallow ptrace relationships.
+  deny ptrace (trace,read,tracedby,readby),
 }

@@ -15,9 +15,9 @@ mod hardening;
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, anyhow};
 use clap::Parser;
-use std::{fs, sync::Arc};
+use std::{fs, path::Path, sync::Arc};
 use tracing::{error, info, warn};
 use tracing_subscriber::{fmt, EnvFilter, prelude::*};
 
@@ -36,6 +36,34 @@ struct Args {
     /// Exit immediately after successful startup
     #[arg(long)]
     selfcheck: bool,
+}
+
+#[cfg(unix)]
+fn assert_path_mode(path: &Path, expected: u32, kind: &str) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = fs::metadata(path)?.permissions().mode() & 0o777;
+    if mode != expected {
+        return Err(anyhow!(
+            "{} {} must be mode {:o}, found {:o}",
+            kind,
+            path.display(),
+            expected,
+            mode
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn verify_tls_permissions(cfg: &config::Config) -> Result<()> {
+    let cert_dir = cfg
+        .tls_key_path
+        .parent()
+        .ok_or_else(|| anyhow!("TLS key has no parent directory"))?;
+
+    assert_path_mode(cert_dir, 0o700, "certificate directory")?;
+    assert_path_mode(&cfg.tls_key_path, 0o400, "private key")?;
+    Ok(())
 }
 
 #[tokio::main]
@@ -73,6 +101,9 @@ async fn main() -> Result<()> {
         if unsafe { libc::geteuid() } == 0 {
             panic!("ABORT: running as root violates zero-trust model");
         }
+
+        #[cfg(unix)]
+        verify_tls_permissions(&cfg)?;
     } else {
         warn!("DEBUG MODE: Process hardening disabled");
     }
@@ -137,16 +168,9 @@ async fn main() -> Result<()> {
     // ------------------------------------------------------------
     // SOCKS proxy (primary interface)
     // ------------------------------------------------------------
-    {
-        let tor = tor_client.clone();
-        let cfg = cfg.clone();
-
-        tokio::spawn(async move {
-            if let Err(e) = proxy::start_socks_server(tor, cfg).await {
-                error!("SOCKS server terminated: {e}");
-            }
-        });
-    }
+    let tor = tor_client.clone();
+    let cfg_for_proxy = cfg.clone();
+    let socks_task = tokio::spawn(async move { proxy::start_socks_server(tor, cfg_for_proxy).await });
 
     // ------------------------------------------------------------
     // Optional cover traffic (independent, boring, non-unique)
@@ -158,9 +182,20 @@ async fn main() -> Result<()> {
     // ------------------------------------------------------------
     // Shutdown handling
     // ------------------------------------------------------------
-    match signal::ctrl_c().await {
-        Ok(()) => info!("Shutdown signal received"),
-        Err(e) => error!("Failed to receive shutdown signal: {e}"),
+    tokio::select! {
+        sig = signal::ctrl_c() => {
+            match sig {
+                Ok(()) => info!("Shutdown signal received"),
+                Err(e) => error!("Failed to receive shutdown signal: {e}"),
+            }
+        }
+        socks_result = socks_task => {
+            match socks_result {
+                Ok(Ok(())) => return Err(anyhow!("SOCKS server stopped unexpectedly")),
+                Ok(Err(e)) => return Err(anyhow!("SOCKS server terminated: {e}")),
+                Err(e) => return Err(anyhow!("SOCKS server task panicked: {e}")),
+            }
+        }
     }
 
     info!("Shutting down (ephemeral state discarded)");

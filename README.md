@@ -160,6 +160,23 @@ This verifies Tor bootstrap without starting proxy services.
  ## 🧰 Building from Source
 cargo build --release
 
+# Context Context: Project "TorRust Paranoia"
+I am building a highly hardened, Zero-Trust Tor SOCKS5 proxy in Rust using the `arti-client` crate. It runs inside a locked-down Alpine Linux Docker container on a VPS. My local Windows machine connects to it using `stunnel` over a WireGuard tunnel. 
+
+The architecture operates under a strict "Paranoia Tier" threat model, assuming the VPS host is hostile.
+
+### Core Security Architecture:
+* **mTLS (Mutual TLS) with Ephemeral Keys:** The SOCKS proxy requires strictly verified client certificates using `tokio-rustls` and `WebPkiClientVerifier`. Certificates are rotated every 72 hours. Unauthorized probes are instantly dropped.
+* **Process & Memory Hardening (Kernel Level):** Uses `libc` and `rlimit` to enforce `mlockall` (preventing physical RAM from paging to VPS swap), disables core dumps, blocks `ptrace` via `PR_SET_DUMPABLE=0`, and enforces `PR_SET_NO_NEW_PRIVS`. 
+* **Heap Anti-Forensics:** Uses the Microsoft `mimalloc` secure global allocator. The `zeroize` crate is aggressively applied to all SOCKS headers, domain strings, auth credentials, and data buffers immediately after use to scrub memory fragments.
+* **Domain-Based Auto-Isolation:** If the client does not provide SOCKS authentication, the proxy hashes the target domain and generates a unique Tor `IsolationToken` per domain. This forces different websites onto different Tor circuits automatically. Toggleable via `AUTO_ISOLATE_DOMAINS` environment variable.
+* **Mechanized Cover Traffic (Chaff):** An optional background task that sends exactly 1024 bytes of traffic to a static onion address every 60 seconds. Designed to be mathematically boring and avoid unique "human" statistical fingerprinting.
+* **Ephemeral State:** All Tor state, cache, and mTLS certificates are stored exclusively on a `tmpfs` RAM disk on the VPS. 
+* **Zero-Disk Logging:** Uses `tracing_subscriber` with `EnvFilter`. In production (`RUST_LOG=warn`), domain routing logs are suppressed so nothing is written to the Docker daemon logs.
+* **Automation:** A Windows `.bat` script automates the 3-day OpenSSL key rotation, pushes the keys to the VPS RAM disk via `scp`, enforces strict Linux permissions (`chown 10001:10001`, `chmod 400/444`) via `ssh`, and restarts the Docker container.
+
+Please adopt a highly secure, zero-trust mindset for all future code suggestions in this chat. Avoid any implementations that could leak metadata to the host disk or bypass memory scrubbing.
+
 Static builds (musl)
 RUSTFLAGS="-C target-feature=+crt-static" \
 cargo build --release --target aarch64-unknown-linux-musl
@@ -197,3 +214,58 @@ This makes the system easier to audit and reason about.
 ## 📜 License
 
 Licensed under the MIT License.
+
+## Production Hardening (2026-03)
+
+### 1) Pin image by digest
+
+Do not deploy `:latest`. Use a pinned digest in `.env`:
+
+```env
+TORRUST_IMAGE=ghcr.io/myhme/torrust@sha256:d9dcac503a220b6135ed889372e21f06a716ea7400027fc5005a5a1b8eee2873
+```
+
+Then run:
+
+```sh
+docker compose --env-file .env up -d
+```
+
+### 2) Enforce cert RAM-disk permissions
+
+Before starting containers:
+
+```sh
+sudo ./scripts/enforce_ramdisk_certs.sh /mnt/ramdisk_certs 10001 10001
+```
+
+Required permissions:
+
+- `/mnt/ramdisk_certs` -> `0700`
+- `/mnt/ramdisk_certs/tls.key` -> `0400`
+- `/mnt/ramdisk_certs/tls.crt` -> `0444`
+- `/mnt/ramdisk_certs/ca.crt` -> `0444`
+
+In strict mode the process validates these and exits on mismatch.
+
+### 3) Canary rollout
+
+Start canary first:
+
+```sh
+docker compose --env-file .env --profile canary up -d torrust-canary
+docker logs --tail=200 torrust-canary
+```
+
+If healthy, deploy primary:
+
+```sh
+docker compose --env-file .env up -d torrust
+```
+
+### 4) Continuous supply-chain checks
+
+The workflow `.github/workflows/supply-chain-security.yml` adds:
+
+- scheduled Trivy HIGH/CRITICAL scans
+- cosign verification of pinned digest

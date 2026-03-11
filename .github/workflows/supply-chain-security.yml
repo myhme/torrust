@@ -1,0 +1,61 @@
+name: Supply Chain Security
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 2 * * *"
+  pull_request:
+    paths:
+      - "Dockerfile"
+      - "docker-compose.yml"
+      - ".github/workflows/supply-chain-security.yml"
+
+permissions:
+  contents: read
+
+env:
+  TORRUST_IMAGE: ghcr.io/myhme/torrust@sha256:d9dcac503a220b6135ed889372e21f06a716ea7400027fc5005a5a1b8eee2873
+
+jobs:
+  trivy:
+    name: Trivy (HIGH/CRITICAL)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build runtime image
+      run: docker build -t torrust:ci .
+
+      - name: Scan local image
+      uses: aquasecurity/trivy-action@0.24.0
+      with:
+        image-ref: torrust:ci
+        format: table
+        exit-code: "1"
+        ignore-unfixed: true
+        severity: HIGH,CRITICAL
+
+      - name: Scan pinned registry image
+      uses: aquasecurity/trivy-action@0.24.0
+      with:
+        image-ref: ${{ env.TORRUST_IMAGE }}
+        format: table
+        exit-code: "1"
+        ignore-unfixed: true
+        severity: HIGH,CRITICAL
+
+  cosign:
+    name: Cosign Verify Pinned Image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install cosign
+      uses: sigstore/cosign-installer@v3.7.0
+
+      - name: Verify signature/provenance
+      env:
+        COSIGN_EXPERIMENTAL: "1"
+      run: |
+        cosign verify \
+          --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+          --certificate-identity-regexp '^https://github\.com/myhme/torrust/\.github/workflows/.*' \
+          "${TORRUST_IMAGE}"

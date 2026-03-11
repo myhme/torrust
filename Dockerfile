@@ -15,7 +15,8 @@ ARG APP_NAME
 ARG TARGET_ARCH
 
 # Build dependencies only
-RUN apk add --no-cache \
+RUN apk upgrade --no-cache \
+ && apk add --no-cache \
     musl-dev \
     gcc \
     build-base
@@ -47,7 +48,8 @@ ARG TARGET_ARCH
 
 # ---- Minimal runtime deps ----
 # libcap is required to set capabilities on the binary
-RUN apk add --no-cache ca-certificates libcap
+RUN apk upgrade --no-cache \
+ && apk add --no-cache ca-certificates libcap
 
 # ---- Create unprivileged user ----
 RUN addgroup -S torrust \
